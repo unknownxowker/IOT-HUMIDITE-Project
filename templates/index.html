@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard Irrigation IoT</title>
+  <script src="/static/chart.min.js"></script>
+  <style>
+    :root {
+      --bg:       #0d1117;
+      --card:     #161b22;
+      --border:   #30363d;
+      --green:    #3fb950;
+      --blue:     #388bfd;
+      --orange:   #f0883e;
+      --red:      #f85149;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    header svg { flex-shrink: 0; }
+    header h1  { font-size: 1.4rem; font-weight: 600; }
+    header p   { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+    #conn-badge {
+      margin-left: auto;
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+      background: #21262d;
+      color: var(--muted);
+    }
+    #conn-badge.live { background: #1a3a25; color: var(--green); }
+
+    /* ── Grid ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .card-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .card-value {
+      font-size: 2.8rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .card-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* Humidity colour logic applied via JS */
+    .hum-ok   { color: var(--green);  }
+    .hum-warn { color: var(--orange); }
+    .hum-crit { color: var(--red);    }
+
+    /* ── Alert banner ── */
+    #alert-banner {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: #2d1317;
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      padding: 12px 18px;
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+      color: var(--red);
+      font-weight: 600;
+    }
+    #alert-banner.show { display: flex; }
+
+    /* ── Chart card ── */
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .chart-card h2 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      margin-bottom: 16px;
+    }
+    .chart-wrap { position: relative; height: 260px; }
+
+    /* ── Table ── */
+    .table-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      overflow-x: auto;
+    }
+    .table-card h2 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      margin-bottom: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th {
+      text-align: left;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+    }
+    td { padding: 9px 12px; border-bottom: 1px solid #21262d; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1c2128; }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .pill-ok   { background: #1a3a25; color: var(--green);  }
+    .pill-warn { background: #2e1f0a; color: var(--orange); }
+    .pill-crit { background: #2d1317; color: var(--red);    }
+
+    /* ── Météo section ── */
+    .weather-section {
+      margin-bottom: 20px;
+    }
+    .weather-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .weather-header h2 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .weather-header .refresh-time {
+      margin-left: auto;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .weather-grid {
+      display: grid;
+      grid-template-columns: 2fr repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 800px) {
+      .weather-grid { grid-template-columns: repeat(2, 1fr); }
+      .weather-main  { grid-column: span 2; }
+    }
+    .weather-main {
+      background: linear-gradient(135deg, #0d2137 0%, #0d3352 100%);
+      border: 1px solid #1e4976;
+      border-radius: 10px;
+      padding: 22px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .weather-icon { font-size: 3.5rem; line-height: 1; }
+    .weather-temp { font-size: 3rem; font-weight: 700; color: #79c0ff; line-height: 1; }
+    .weather-temp span { font-size: 1.4rem; font-weight: 400; }
+    .weather-desc { font-size: 0.9rem; color: #8b949e; margin-top: 4px; }
+    .weather-feels { font-size: 0.78rem; color: #6e7681; margin-top: 2px; }
+
+    .weather-stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .weather-stat-icon { font-size: 1.4rem; }
+    .weather-stat-value { font-size: 1.5rem; font-weight: 700; color: var(--text); }
+    .weather-stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+    <rect width="40" height="40" rx="10" fill="#1a3a25"/>
+    <path d="M20 8C15 14 10 18 10 23a10 10 0 0020 0C30 18 25 14 20 8z"
+          fill="#3fb950" opacity=".9"/>
+    <path d="M20 16v14M14 24l6-4 6 4" stroke="#fff" stroke-width="1.5"
+          stroke-linecap="round"/>
+  </svg>
+  <div>
+    <h1>Dashboard Irrigation IoT</h1>
+    <p>Supervision en temps réel — HiveMQ Cloud · PostgreSQL</p>
+  </div>
+  <span id="conn-badge">⬤ Déconnecté</span>
+</header>
+
+<!-- ── Alert banner ── -->
+<div id="alert-banner">
+  ⚠ ALERTE — Humidité critique (&lt; 30 %) : irrigation recommandée immédiatement !
+</div>
+
+<!-- ── Metric cards ── -->
+<div class="grid">
+  <div class="card">
+    <div class="card-label">Humidité actuelle</div>
+    <div class="card-value hum-ok" id="cur-hum">—</div>
+    <div class="card-sub">du sol (capteur MQTT)</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Dernière mesure</div>
+    <div class="card-value" style="font-size:1.1rem;padding-top:6px" id="cur-ts">—</div>
+    <div class="card-sub">horodatage capteur</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Mesures reçues</div>
+    <div class="card-value" id="total-count" style="color:var(--blue)">—</div>
+    <div class="card-sub">depuis le démarrage</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Statut irrigation</div>
+    <div class="card-value" id="irr-status" style="font-size:1.3rem;padding-top:8px">—</div>
+    <div class="card-sub" id="irr-sub">—</div>
+  </div>
+</div>
+
+<!-- ── Météo Casablanca ── -->
+<div class="weather-section">
+  <div class="weather-header">
+    <h2>🌍 Météo Casablanca — Temps réel</h2>
+    <span class="refresh-time" id="weather-updated">—</span>
+  </div>
+  <div class="weather-grid">
+    <!-- Carte principale -->
+    <div class="weather-main">
+      <div class="weather-icon" id="w-icon">—</div>
+      <div>
+        <div class="weather-temp"><span id="w-temp">—</span><span>°C</span></div>
+        <div class="weather-desc" id="w-desc">Chargement…</div>
+        <div class="weather-feels" id="w-feels"></div>
+      </div>
+    </div>
+    <!-- Humidité atmosphérique -->
+    <div class="weather-stat">
+      <div class="weather-stat-icon">💧</div>
+      <div class="weather-stat-value"><span id="w-hum">—</span>%</div>
+      <div class="weather-stat-label">Humidité air</div>
+    </div>
+    <!-- Vent -->
+    <div class="weather-stat">
+      <div class="weather-stat-icon">💨</div>
+      <div class="weather-stat-value"><span id="w-wind">—</span></div>
+      <div class="weather-stat-label">Vent km/h</div>
+    </div>
+    <!-- Précipitations -->
+    <div class="weather-stat">
+      <div class="weather-stat-icon">🌧️</div>
+      <div class="weather-stat-value"><span id="w-rain">—</span></div>
+      <div class="weather-stat-label">Précip. mm</div>
+    </div>
+    <!-- Ressenti -->
+    <div class="weather-stat">
+      <div class="weather-stat-icon">🌡️</div>
+      <div class="weather-stat-value"><span id="w-feels2">—</span>°</div>
+      <div class="weather-stat-label">Ressenti</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Chart ── -->
+<div class="chart-card">
+  <h2>Évolution de l'humidité (temps réel)</h2>
+  <div class="chart-wrap">
+    <canvas id="humChart"></canvas>
+  </div>
+</div>
+
+<!-- ── History table ── -->
+<div class="table-card">
+  <h2>Historique des 50 dernières mesures</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Horodatage</th>
+        <th>Humidité</th>
+        <th>Statut</th>
+      </tr>
+    </thead>
+    <tbody id="hist-body">
+      <tr><td colspan="4" style="color:var(--muted);text-align:center">Chargement…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+// ── Chart.js setup ────────────────────────────────────────────────────────────
+const MAX_POINTS = 30;
+
+const ctx = document.getElementById("humChart").getContext("2d");
+const chart = new Chart(ctx, {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "Humidité (%)",
+      data: [],
+      borderColor: "#388bfd",
+      backgroundColor: "rgba(56,139,253,0.12)",
+      borderWidth: 2,
+      pointRadius: 3,
+      pointBackgroundColor: "#388bfd",
+      tension: 0.35,
+      fill: true,
+    }]
+  },
+  options: {
+    animation: false,
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: {
+      x: {
+        ticks: { color: "#8b949e", maxTicksLimit: 8, maxRotation: 0 },
+        grid:  { color: "#21262d" }
+      },
+      y: {
+        min: 0, max: 100,
+        ticks: {
+          color: "#8b949e",
+          callback: v => v + "%"
+        },
+        grid: { color: "#21262d" }
+      }
+    },
+    plugins: {
+      legend: { labels: { color: "#e6edf3" } },
+      tooltip: { callbacks: { label: c => ` ${c.parsed.y}%` } }
+    }
+  }
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function humClass(h) {
+  if (h < 30) return ["hum-crit", "pill-crit"];
+  if (h < 50) return ["hum-warn", "pill-warn"];
+  return ["hum-ok",  "pill-ok" ];
+}
+
+function statusText(h) {
+  if (h < 30) return ["🔴 Irrigation urgente", "Sol très sec — déclencher l'arrosage"];
+  if (h < 50) return ["🟠 Surveiller",         "Humidité faible — irrigation conseillée"];
+  return              ["🟢 Optimal",            "Niveau d'humidité satisfaisant"];
+}
+
+function shortTs(ts) {
+  // Keep only HH:MM:SS for chart labels
+  const m = ts.match(/\d{2}:\d{2}:\d{2}$/);
+  return m ? m[0] : ts;
+}
+
+let count = 0;
+
+function applyReading(d) {
+  const h = d.humidity;
+  const ts = d.timestamp;
+
+  // Cards
+  const [cardCls] = humClass(h);
+  const el = document.getElementById("cur-hum");
+  el.textContent = h + "%";
+  el.className = "card-value " + cardCls;
+
+  document.getElementById("cur-ts").textContent = ts;
+
+  count++;
+  document.getElementById("total-count").textContent = count;
+
+  const [st, sub] = statusText(h);
+  document.getElementById("irr-status").textContent = st;
+  document.getElementById("irr-sub").textContent = sub;
+
+  // Alert banner
+  const banner = document.getElementById("alert-banner");
+  h < 30 ? banner.classList.add("show") : banner.classList.remove("show");
+
+  // Chart
+  chart.data.labels.push(shortTs(ts));
+  chart.data.datasets[0].data.push(h);
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+  // Dynamic colour: red if crit, orange if warn, blue otherwise
+  const lineColor = h < 30 ? "#f85149" : h < 50 ? "#f0883e" : "#388bfd";
+  chart.data.datasets[0].borderColor = lineColor;
+  chart.data.datasets[0].backgroundColor = lineColor + "20";
+  chart.update("none");
+}
+
+function rowHtml(i, d) {
+  const [, pillCls] = humClass(d.humidity);
+  const [st]        = statusText(d.humidity);
+  return `<tr>
+    <td style="color:var(--muted)">${i}</td>
+    <td>${d.timestamp}</td>
+    <td><strong>${d.humidity}%</strong></td>
+    <td><span class="pill ${pillCls}">${st}</span></td>
+  </tr>`;
+}
+
+// ── Load history ──────────────────────────────────────────────────────────────
+async function loadHistory() {
+  const res  = await fetch("/api/history");
+  const data = await res.json();
+  count = data.length;
+  document.getElementById("total-count").textContent = count;
+
+  if (data.length === 0) {
+    document.getElementById("hist-body").innerHTML =
+      '<tr><td colspan="4" style="color:var(--muted);text-align:center">Aucune donnée en base</td></tr>';
+    return;
+  }
+
+  // Seed chart
+  data.forEach(d => {
+    chart.data.labels.push(shortTs(d.timestamp));
+    chart.data.datasets[0].data.push(d.humidity);
+  });
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.splice(0, chart.data.labels.length - MAX_POINTS);
+    chart.data.datasets[0].data.splice(0, chart.data.datasets[0].data.length - MAX_POINTS);
+  }
+  chart.update("none");
+
+  // Table (most recent first)
+  const rows = [...data].reverse().map((d, i) => rowHtml(i + 1, d)).join("");
+  document.getElementById("hist-body").innerHTML = rows;
+
+  // Show latest
+  applyReading(data[data.length - 1]);
+}
+
+// ── SSE live stream ───────────────────────────────────────────────────────────
+function connectSSE() {
+  const badge = document.getElementById("conn-badge");
+  const src   = new EventSource("/api/stream");
+
+  src.onopen = () => {
+    badge.textContent = "⬤ En direct";
+    badge.classList.add("live");
+  };
+
+  src.onmessage = e => {
+    const d = JSON.parse(e.data);
+    applyReading(d);
+
+    // Prepend to table
+    const tbody = document.getElementById("hist-body");
+    const existing = tbody.querySelectorAll("tr").length;
+    const newRow = document.createElement("tbody");
+    newRow.innerHTML = rowHtml(1, d);
+    tbody.insertBefore(newRow.firstElementChild, tbody.firstElementChild);
+    // Re-number or just leave — ok for now
+    if (existing >= 50) tbody.removeChild(tbody.lastElementChild);
+  };
+
+  src.onerror = () => {
+    badge.textContent = "⬤ Reconnexion…";
+    badge.classList.remove("live");
+  };
+}
+
+// ── Météo ─────────────────────────────────────────────────────────────────────
+async function loadWeather() {
+  try {
+    const res  = await fetch("/api/weather");
+    const w    = await res.json();
+    if (!w || !w.temperature) return;
+
+    document.getElementById("w-icon").textContent   = w.icon        || "—";
+    document.getElementById("w-temp").textContent   = w.temperature ?? "—";
+    document.getElementById("w-desc").textContent   = w.description || "—";
+    document.getElementById("w-feels").textContent  = `Ressenti ${w.feels_like}°C`;
+    document.getElementById("w-hum").textContent    = w.humidity    ?? "—";
+    document.getElementById("w-wind").textContent   = w.wind_speed  ?? "—";
+    document.getElementById("w-rain").textContent   = w.precipitation ?? "0";
+    document.getElementById("w-feels2").textContent = w.feels_like  ?? "—";
+
+    const ts = w.updated_at ? w.updated_at.replace("T", " ") : "";
+    document.getElementById("weather-updated").textContent = ts ? `Mise à jour : ${ts}` : "";
+  } catch (e) {
+    console.warn("Météo indisponible", e);
+  }
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+loadHistory().then(connectSSE);
+loadWeather();
+setInterval(loadWeather, 5 * 60 * 1000);   // refresh toutes les 5 min
+</script>
+</body>
+</html>
